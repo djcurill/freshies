@@ -1,0 +1,34 @@
+# VCS
+.git
+.gitignore
+
+# Docker / compose files (not needed inside the image)
+Dockerfile*
+.dockerignore
+compose*.yaml
+compose*.yml
+docker-compose*.yml
+docker-compose*.yaml
+
+# Docs
+*.md
+docs/
+
+# Build output and local artifacts
+bin/
+tmp/
+dist/
+*.test
+*.out
+coverage.*
+
+# Local config and secrets
+.env
+.env.*
+*.pem
+*.key
+
+# Editor / OS junk
+.vscode/
+.idea/
+.DS_Store
