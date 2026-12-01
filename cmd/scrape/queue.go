@@ -18,6 +18,10 @@ func (j1 JobNode) IsBefore(j2 JobNode) bool {
 	return j1.NextRun.Before(j2.NextRun)
 }
 
+func (pq *PriorityQueue) Size() int {
+	return pq.currentSize
+}
+
 func (pq *PriorityQueue) Insert(n JobNode) {
 	if pq.arr == nil {
 		pq.arr = []JobNode{}
@@ -43,14 +47,18 @@ func (pq *PriorityQueue) PercUp(idx int) {
 
 func (pq *PriorityQueue) PercDown(idx int) {
 	var val JobNode
+	// if 2 * idx > currentsize, there are no children under
+	// that node
 	for idx*2 <= pq.currentSize {
-		mc := pq.minChild(idx)
+		mcIdx := pq.minChild(idx)
 		val = pq.arr[idx]
-		if val.IsBefore(pq.arr[mc]) {
-			pq.arr[idx] = pq.arr[mc]
-			pq.arr[mc] = val
+		if !val.IsBefore(pq.arr[mcIdx]) {
+			pq.arr[idx] = pq.arr[mcIdx]
+			pq.arr[mcIdx] = val
+			idx = mcIdx
+		} else {
+			return
 		}
-		idx = mc
 	}
 }
 
@@ -66,14 +74,14 @@ func (pq *PriorityQueue) minChild(idx int) int {
 	}
 }
 
-func (pq *PriorityQueue) pop() {
+func (pq *PriorityQueue) removeTail() {
 	var zero JobNode
 	pq.arr[pq.currentSize] = zero
 	pq.arr = pq.arr[:pq.currentSize]
 	pq.currentSize -= 1
 }
 
-func (pq *PriorityQueue) Next() JobNode {
+func (pq *PriorityQueue) Pop() JobNode {
 
 	if pq.currentSize == 0 {
 		return JobNode{}
@@ -81,9 +89,13 @@ func (pq *PriorityQueue) Next() JobNode {
 
 	first := pq.arr[1]
 	pq.arr[1] = pq.arr[pq.currentSize]
-	pq.pop()
+	pq.removeTail()
 
 	pq.PercDown(1)
 
 	return first
+}
+
+func (pq *PriorityQueue) Peek() JobNode {
+	return pq.arr[1]
 }

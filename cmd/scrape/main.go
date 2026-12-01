@@ -25,7 +25,6 @@ func main() {
 	registry := jobs.NewRegistry(client, conn)
 
 	jobs := models.JobModel{DB: conn}
-
 	activeJobs, err := jobs.GetAll()
 	if err != nil {
 		log.Fatalf("retrieve job: %s", err.Error())
