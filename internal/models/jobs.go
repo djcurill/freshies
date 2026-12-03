@@ -2,12 +2,14 @@ package models
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 )
 
 type JobConfig struct {
 	ID         int
 	LocationID int
+	RunnerKey  string
 	Name       string
 	Cron       string
 	Enabled    bool
@@ -20,17 +22,18 @@ type JobModel struct {
 
 // upsertJobConfig inserts or updates a job by name and returns its ID.
 func upsertJobConfig(ex executor, j JobConfig) (int, error) {
-	stmt := `insert into jobs (name, location_id, cron, enabled) values
-		($1, $2, $3, $4) on conflict (name)
+	stmt := `insert into jobs (name, location_id, runner_key, cron, enabled) values
+		($1, $2, $3, $4, $5) on conflict (name)
 		do update set
 			location_id = excluded.location_id,
 			enabled = excluded.enabled,
 			cron = excluded.cron,
+			runner_key = excluded.runner_key,
 			updated_at = now()
 		returning id
 		`
 	var id int
-	if err := ex.QueryRow(stmt, j.Name, j.LocationID, j.Cron, j.Enabled).Scan(&id); err != nil {
+	if err := ex.QueryRow(stmt, j.Name, j.LocationID, j.RunnerKey, j.Cron, j.Enabled).Scan(&id); err != nil {
 		return 0, fmt.Errorf("job upsert %s: %w", j.Name, err)
 	}
 	return id, nil
@@ -53,7 +56,7 @@ func (jm *JobModel) UpsertMany(js []JobConfig) error {
 }
 
 func (jm *JobModel) GetAll() ([]JobConfig, error) {
-	stmt := `select j.id, j.location_id, j.name, j.cron, j.enabled, l.url
+	stmt := `select j.id, j.location_id, j.name, j.runner_key, j.cron, j.enabled, l.url
 		from jobs j join locations l on l.id = j.location_id
 		where j.enabled = true;`
 	jobs := []JobConfig{}
@@ -67,7 +70,7 @@ func (jm *JobModel) GetAll() ([]JobConfig, error) {
 
 	for rows.Next() {
 		var j JobConfig
-		err := rows.Scan(&j.ID, &j.LocationID, &j.Name, &j.Cron, &j.Enabled, &j.URL)
+		err := rows.Scan(&j.ID, &j.LocationID, &j.Name, &j.RunnerKey, &j.Cron, &j.Enabled, &j.URL)
 		if err != nil {
 			return nil, fmt.Errorf("error reading job: %w", err)
 		}
@@ -78,4 +81,19 @@ func (jm *JobModel) GetAll() ([]JobConfig, error) {
 	}
 
 	return jobs, nil
+}
+
+func (jm *JobModel) GetByJobId(id int) (JobConfig, error) {
+	stmt := `select j.id, j.location_id, j.name, j.runner_key, j.cron, j.enabled, l.url
+		from jobs j join locations l on l.id = j.location_id
+		where j.id = $1`
+	var job JobConfig
+	err := jm.DB.QueryRow(stmt, id).Scan(&job.ID, &job.LocationID, &job.Name, &job.RunnerKey, &job.Cron, &job.URL)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return JobConfig{}, ErrJobConfigNotFound
+		}
+		return JobConfig{}, err
+	}
+	return job, nil
 }

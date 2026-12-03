@@ -8,12 +8,16 @@ import (
 	"github.com/djcurill/freshies/internal/parsers"
 )
 
+type JobRunnerKey string
+
 const (
-	LakeLouise = "lake-louise"
+	LakeLouise  JobRunnerKey = "lake-louise"
+	DummyJobKey JobRunnerKey = "dummy-job"
 )
 
-func NewRegistry(client *http.Client, conn *sql.DB) map[string]JobRunner {
-	return map[string]JobRunner{
-		LakeLouise: &SnowReportJob{Client: client, Parser: &parsers.LakeLouiseParser{}, Resorts: &models.ResortModel{DB: conn}},
+func NewRegistry(client *http.Client, conn *sql.DB) map[JobRunnerKey]JobRunner {
+	return map[JobRunnerKey]JobRunner{
+		LakeLouise:  &SnowReportJob{Client: client, Parser: &parsers.LakeLouiseParser{}, Resorts: &models.ResortModel{DB: conn}},
+		DummyJobKey: &DummyJob{},
 	}
 }

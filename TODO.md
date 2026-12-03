@@ -1,8 +1,3 @@
-Nov 28th:
-- Add logic for inserting results into db
-- Run migration on the db
-- Duck tape together a first job run
-
-Future work:
-- Create a scheduler.go in ingest
-- Create a worker.go in ingest
+December 4th:
+- Begin testing scheduler logic with dummy test data
+- Ideally, finish the scheduler

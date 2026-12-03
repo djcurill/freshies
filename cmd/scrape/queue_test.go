@@ -6,13 +6,19 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/djcurill/freshies/internal/models"
 )
+
+func createJobCfg(i int) models.JobConfig {
+	return models.JobConfig{Name: fmt.Sprintf("node-%d", i)}
+}
 
 func createJobNodes(t *testing.T, n int) []JobNode {
 	t.Helper()
 	nodes := []JobNode{}
 	for i := range n {
-		j := JobNode{JobId: fmt.Sprintf("node-%d", i), NextRun: time.Now().Add(time.Duration(i) * time.Second)}
+		j := JobNode{JobCfg: createJobCfg(i), NextRun: time.Now().Add(time.Duration(i) * time.Second)}
 		nodes = append(nodes, j)
 	}
 	return nodes
@@ -26,7 +32,7 @@ func createRandomJobNodes(t *testing.T, n int) []JobNode {
 	t.Helper()
 	nodes := []JobNode{}
 	for i := range n {
-		j := JobNode{JobId: fmt.Sprintf("node-%d", i), NextRun: time.Now().Add(randDuration())}
+		j := JobNode{JobCfg: createJobCfg(i), NextRun: time.Now().Add(randDuration())}
 		nodes = append(nodes, j)
 	}
 
@@ -40,7 +46,7 @@ func expectedJobIdOrder(t *testing.T, nodes []JobNode) []string {
 		return a.NextRun.Compare(b.NextRun)
 	})
 	for _, sn := range sortedNodes {
-		jobIds = append(jobIds, sn.JobId)
+		jobIds = append(jobIds, sn.JobCfg.Name)
 	}
 	return jobIds
 }
@@ -89,7 +95,7 @@ func TestQueueOrdering(t *testing.T) {
 		q := buildQueue(t, test.nodes)
 		got := []string{}
 		for range len(test.nodes) {
-			got = append(got, q.Pop().JobId)
+			got = append(got, q.Pop().JobCfg.Name)
 		}
 		if !slices.Equal(got, test.want) {
 			t.Errorf("got %v, want %v", got, test.want)

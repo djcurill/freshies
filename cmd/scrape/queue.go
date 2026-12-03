@@ -2,6 +2,8 @@ package main
 
 import (
 	"time"
+
+	"github.com/djcurill/freshies/internal/models"
 )
 
 type PriorityQueue struct {
@@ -11,7 +13,7 @@ type PriorityQueue struct {
 
 type JobNode struct {
 	NextRun time.Time
-	JobId   string
+	JobCfg  models.JobConfig
 }
 
 func (j1 JobNode) IsBefore(j2 JobNode) bool {
@@ -97,5 +99,8 @@ func (pq *PriorityQueue) Pop() JobNode {
 }
 
 func (pq *PriorityQueue) Peek() JobNode {
-	return pq.arr[1]
+	if pq.Size() > 0 {
+		return pq.arr[1]
+	}
+	return JobNode{}
 }

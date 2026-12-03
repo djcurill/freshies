@@ -16,7 +16,10 @@ var catalog = []entry{
 	{
 		Location: models.NewResort("Lake Louise", "lake-louise", "https://www.skilouise.com/snow-conditions/"),
 		Jobs: []models.JobConfig{
-			{Name: jobs.LakeLouise, Cron: "*/5 * * * *", Enabled: true},
+			{Name: "lake-louise-job", RunnerKey: string(jobs.LakeLouise), Cron: "*/5 * * * *", Enabled: false},
+			{Name: "dummy-job-1min", RunnerKey: string(jobs.DummyJobKey), Cron: "*/1 * * * *", Enabled: true},
+			{Name: "dummy-job-2min", RunnerKey: string(jobs.DummyJobKey), Cron: "*/2 * * * *", Enabled: true},
+			{Name: "dummy-job-5min", RunnerKey: string(jobs.DummyJobKey), Cron: "*/5 * * * *", Enabled: true},
 		},
 	},
 	{Location: models.NewResort("Banff Sunshine", "sunshine", "https://www.skibanff.com/the-mountain/mountain-report/current-conditions")},
