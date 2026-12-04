@@ -31,6 +31,18 @@ func buildJobScheduler(conn *sql.DB) *JobScheduler {
 	}
 }
 
+func (js *JobScheduler) run(ctx context.Context) error {
+	err := js.start(ctx)
+	if err != nil {
+		return fmt.Errorf("starting scheduler: %w", err)
+	}
+	err = js.loop(ctx)
+	if err != nil {
+		return fmt.Errorf("scheduler loop: %w", err)
+	}
+	return nil
+}
+
 func (js *JobScheduler) start(ctx context.Context) error {
 	activeJobs, err := js.jobs.GetAll()
 	if err != nil {
@@ -50,14 +62,6 @@ func (js *JobScheduler) start(ctx context.Context) error {
 	return nil
 }
 
-func (js *JobScheduler) nextRunTime() time.Duration {
-	if js.queue.Size() == 0 {
-		// arbitrary time
-		return time.Duration(1) * time.Hour
-	}
-	return time.Until(js.queue.Peek().NextRun)
-}
-
 func (js *JobScheduler) loop(ctx context.Context) error {
 	for {
 		select {
@@ -67,12 +71,33 @@ func (js *JobScheduler) loop(ctx context.Context) error {
 		case <-js.timer.C:
 			job := js.queue.Pop()
 			fmt.Printf("running job %s", job.JobCfg.Name)
-			err := js.scheduleJob(job.JobCfg)
+			err := js.dispatch(job.JobCfg)
 			if err != nil {
-				return fmt.Errorf("rescheduling jobs: %s: %w", job.JobCfg.Name, err)
+				return fmt.Errorf("dispatch job %s: %w", job.JobCfg.Name, err)
 			}
+			err = js.scheduleJob(job.JobCfg)
+			if err != nil {
+				return fmt.Errorf("rescheduling jobs %s: %w", job.JobCfg.Name, err)
+			}
+			js.timer.Reset(js.nextRunTime())
 		}
 	}
+}
+
+func (js *JobScheduler) dispatch(job models.JobConfig) error {
+	_, err := js.jobs.CreateJobRun(job)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+func (js *JobScheduler) nextRunTime() time.Duration {
+	if js.queue.Size() == 0 {
+		// arbitrary time
+		return time.Duration(1) * time.Hour
+	}
+	return time.Until(js.queue.Peek().NextRun)
 }
 
 func (js *JobScheduler) scheduleJob(job models.JobConfig) error {

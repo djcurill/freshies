@@ -6,6 +6,23 @@ import (
 	"fmt"
 )
 
+type JobStatus string
+
+const (
+	JobStatusSuccess   JobStatus = "success"
+	JobStatusError     JobStatus = "error"
+	JobStatusScheduled JobStatus = "scheduled"
+	JobStatusRunning   JobStatus = "running"
+)
+
+func (js JobStatus) Valid() bool {
+	switch js {
+	case JobStatusSuccess, JobStatusError, JobStatusScheduled, JobStatusRunning:
+		return true
+	}
+	return false
+}
+
 type JobConfig struct {
 	ID         int
 	LocationID int
@@ -14,6 +31,12 @@ type JobConfig struct {
 	Cron       string
 	Enabled    bool
 	URL        string // from the joined location, not stored on jobs
+}
+
+type JobRun struct {
+	ID          int
+	JobConfigId int
+	Status      JobStatus
 }
 
 type JobModel struct {
@@ -96,4 +119,59 @@ func (jm *JobModel) GetByJobId(id int) (JobConfig, error) {
 		return JobConfig{}, err
 	}
 	return job, nil
+}
+
+func (jm *JobModel) CreateJobRun(j JobConfig) (int, error) {
+	stmt := `insert into job_runs (job_config_id, status) values
+		($1, $2)
+	returning id
+	`
+	var id int
+	err := jm.DB.QueryRow(stmt, j.ID, string(JobStatusScheduled)).Scan(&id)
+	if err != nil {
+		return 0, fmt.Errorf("create job run %s: %w", j.Name, err)
+	}
+	return id, nil
+}
+
+func (jm *JobModel) UpdateJobRunStatus(id int, status JobStatus) error {
+	stmt := `update job_runs set status = $2 where id = $1`
+	res, err := jm.DB.Exec(stmt, id, string(status))
+
+	if err != nil {
+		return fmt.Errorf("update job run with status %s: %w", string(status), err)
+	}
+
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("determine rows affected: %w", err)
+	}
+
+	if n == 0 {
+		return fmt.Errorf("update job status: %w", ErrNotUpdated)
+	}
+	return nil
+}
+
+func (jm *JobModel) GetScheduledJobs() ([]JobRun, error) {
+	stmt := `select id, job_config_id, status from job_runs
+		where status = 'scheduled'`
+	rows, err := jm.DB.Query(stmt)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return []JobRun{}, nil
+		}
+		return []JobRun{}, err
+	}
+
+	var jr JobRun
+	jobRuns := []JobRun{}
+	for rows.Next() {
+		err := rows.Scan(&jr.ID, &jr.JobConfigId, &jr.Status)
+		if err != nil {
+			return []JobRun{}, nil
+		}
+		jobRuns = append(jobRuns, jr)
+	}
+	return jobRuns, nil
 }

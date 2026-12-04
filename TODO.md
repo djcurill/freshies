@@ -1,3 +1,3 @@
-December 4th:
-- Begin testing scheduler logic with dummy test data
-- Ideally, finish the scheduler
+December 5th:
+- Implement worker pool side. Need to come up with the right design.
+- Run the scheduler and workers with just the test jobs

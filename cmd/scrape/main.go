@@ -4,8 +4,11 @@ import (
 	"context"
 	"log"
 	"os"
+	"os/signal"
+	"syscall"
 
 	"github.com/djcurill/freshies/internal/db"
+	"golang.org/x/sync/errgroup"
 )
 
 func main() {
@@ -18,10 +21,15 @@ func main() {
 
 	scheduler := buildJobScheduler(conn)
 	ctx := context.Background()
-	err = scheduler.start(ctx)
 
-	if err != nil {
-		log.Fatalf("error starting scheduler: %s", err.Error())
+	ctx, stop := signal.NotifyContext(ctx, syscall.SIGTERM, syscall.SIGINT)
+	defer stop()
+
+	g, ctx := errgroup.WithContext(ctx)
+
+	g.Go(func() error { return scheduler.run(ctx) })
+	if err := g.Wait(); err != nil {
+		log.Fatal(err)
+		os.Exit(1)
 	}
-	log.Print("scheduler started successfully")
 }
