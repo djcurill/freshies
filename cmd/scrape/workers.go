@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"net/http"
 	"time"
@@ -26,15 +25,34 @@ type WorkerPool struct {
 	jobRegistry  jobs.JobRegistry
 }
 
-func CreateWorkerPool(conn *sql.DB, client *http.Client, pollInterval, numWorkers int) *WorkerPool {
+func createWorkerPool(client *http.Client, jobs *models.JobModel, registry jobs.JobRegistry, pollInterval time.Duration, numWorkers int) *WorkerPool {
 	return &WorkerPool{
-		jobs:         &models.JobModel{DB: conn},
-		pollInterval: time.Duration(pollInterval),
+		jobs:         jobs,
+		pollInterval: pollInterval,
 		numWorkers:   numWorkers,
 		jobQueue:     make(chan models.JobRun),
 		resultQueue:  make(chan JobResult),
-		jobRegistry:  jobs.NewRegistry(client, conn),
+		jobRegistry:  registry,
 	}
+}
+
+func (wp *WorkerPool) run(ctx context.Context) error {
+	g, ctx := errgroup.WithContext(ctx)
+
+	g.Go(func() error {
+		if err := wp.consumeJobs(ctx); err != nil {
+			return fmt.Errorf("consuming jobs: %w", err)
+		}
+		return nil
+	})
+	g.Go(func() error {
+		if err := wp.loop(ctx); err != nil {
+			return fmt.Errorf("looping: %w", err)
+		}
+		return nil
+	})
+
+	return g.Wait()
 }
 
 func (wp *WorkerPool) loop(ctx context.Context) error {
@@ -52,16 +70,24 @@ func (wp *WorkerPool) loop(ctx context.Context) error {
 			return nil
 		case <-ticker.C:
 			// get scheduled jobs
-			jobRuns, err := wp.jobs.GetScheduledJobs()
+			jobRuns, err := wp.jobs.GetScheduledJobRuns()
 			if err != nil {
 				return err
+			}
+			for _, job := range jobRuns {
+				wp.jobQueue <- job
 			}
 			fmt.Printf("jobRuns received: %v\n", jobRuns)
 		case res := <-wp.resultQueue:
 			if res.err != nil {
-				fmt.Printf("Job run id %d failed\n", res.job.ID)
+				fmt.Printf("job result: %s\n", res.err.Error())
+				if err := wp.jobs.UpdateJobRunStatus(res.job.ID, models.JobStatusFailed); err != nil {
+					return fmt.Errorf("job status update: %w", err)
+				}
 			} else {
-				fmt.Printf("Job run id %d succeeded\n", res.job.ID)
+				if err := wp.jobs.UpdateJobRunStatus(res.job.ID, models.JobStatusSuccess); err != nil {
+					return fmt.Errorf("job status update: %w", err)
+				}
 			}
 		}
 	}
@@ -98,7 +124,7 @@ func (wp *WorkerPool) execute(ctx context.Context, job models.JobRun) error {
 		return fmt.Errorf("mark job status running: %w", err)
 	}
 
-	cfg, err := wp.jobs.GetByJobId(job.JobConfigId)
+	cfg, err := wp.jobs.GetByJobConfigById(job.JobConfigId)
 	if err != nil {
 		return fmt.Errorf("get job config: %w", err)
 	}

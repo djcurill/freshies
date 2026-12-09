@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"time"
 
@@ -24,10 +23,10 @@ type JobScheduler struct {
 	timer *time.Timer
 }
 
-func buildJobScheduler(conn *sql.DB) *JobScheduler {
+func buildJobScheduler(jobs *models.JobModel) *JobScheduler {
 	return &JobScheduler{
 		queue: &PriorityQueue{},
-		jobs:  &models.JobModel{DB: conn},
+		jobs:  jobs,
 	}
 }
 
@@ -44,7 +43,7 @@ func (js *JobScheduler) run(ctx context.Context) error {
 }
 
 func (js *JobScheduler) start(ctx context.Context) error {
-	activeJobs, err := js.jobs.GetAll()
+	activeJobs, err := js.jobs.GetEnabledJobConfigs()
 	if err != nil {
 		return err
 	}
@@ -70,7 +69,7 @@ func (js *JobScheduler) loop(ctx context.Context) error {
 			return nil
 		case <-js.timer.C:
 			job := js.queue.Pop()
-			fmt.Printf("running job %s", job.JobCfg.Name)
+			fmt.Printf("running job %s\n", job.JobCfg.Name)
 			err := js.dispatch(job.JobCfg)
 			if err != nil {
 				return fmt.Errorf("dispatch job %s: %w", job.JobCfg.Name, err)

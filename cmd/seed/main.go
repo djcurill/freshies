@@ -30,7 +30,7 @@ func main() {
 		for i := range e.Jobs {
 			e.Jobs[i].LocationID = locationID
 		}
-		if err := jm.UpsertMany(e.Jobs); err != nil {
+		if err := jm.UpsertJobConfigs(e.Jobs); err != nil {
 			log.Fatalf("seed jobs for %q: %s", e.Location.Slug, err.Error())
 		}
 	}

@@ -6,18 +6,28 @@ import (
 	"fmt"
 )
 
+type JobModelInterface interface {
+	UpsertJobConfig(j JobConfig) error
+	UpsertJobConfigs(js []JobConfig) error
+	GetEnabledJobConfigs() ([]JobConfig, error)
+	GetByJobConfigById(id int) (JobConfig, error)
+	CreateJobRun(j JobConfig) (int, error)
+	UpdateJobRunStatus(id int, status JobStatus) error
+	GetScheduledJobRuns() ([]JobRun, error)
+}
+
 type JobStatus string
 
 const (
 	JobStatusSuccess   JobStatus = "success"
-	JobStatusError     JobStatus = "error"
+	JobStatusFailed    JobStatus = "failed"
 	JobStatusScheduled JobStatus = "scheduled"
 	JobStatusRunning   JobStatus = "running"
 )
 
 func (js JobStatus) Valid() bool {
 	switch js {
-	case JobStatusSuccess, JobStatusError, JobStatusScheduled, JobStatusRunning:
+	case JobStatusSuccess, JobStatusFailed, JobStatusScheduled, JobStatusRunning:
 		return true
 	}
 	return false
@@ -62,12 +72,12 @@ func upsertJobConfig(ex executor, j JobConfig) (int, error) {
 	return id, nil
 }
 
-func (jm *JobModel) Upsert(j JobConfig) error {
+func (jm *JobModel) UpsertJobConfig(j JobConfig) error {
 	_, err := upsertJobConfig(jm.DB, j)
 	return err
 }
 
-func (jm *JobModel) UpsertMany(js []JobConfig) error {
+func (jm *JobModel) UpsertJobConfigs(js []JobConfig) error {
 	return withTx(jm.DB, func(tx *sql.Tx) error {
 		for _, j := range js {
 			if _, err := upsertJobConfig(tx, j); err != nil {
@@ -78,7 +88,7 @@ func (jm *JobModel) UpsertMany(js []JobConfig) error {
 	})
 }
 
-func (jm *JobModel) GetAll() ([]JobConfig, error) {
+func (jm *JobModel) GetEnabledJobConfigs() ([]JobConfig, error) {
 	stmt := `select j.id, j.location_id, j.name, j.runner_key, j.cron, j.enabled, l.url
 		from jobs j join locations l on l.id = j.location_id
 		where j.enabled = true;`
@@ -106,8 +116,8 @@ func (jm *JobModel) GetAll() ([]JobConfig, error) {
 	return jobs, nil
 }
 
-func (jm *JobModel) GetByJobId(id int) (JobConfig, error) {
-	stmt := `select j.id, j.location_id, j.name, j.runner_key, j.cron, j.enabled, l.url
+func (jm *JobModel) GetByJobConfigById(id int) (JobConfig, error) {
+	stmt := `select j.id, j.location_id, j.name, j.runner_key, j.cron, l.url
 		from jobs j join locations l on l.id = j.location_id
 		where j.id = $1`
 	var job JobConfig
@@ -153,7 +163,7 @@ func (jm *JobModel) UpdateJobRunStatus(id int, status JobStatus) error {
 	return nil
 }
 
-func (jm *JobModel) GetScheduledJobs() ([]JobRun, error) {
+func (jm *JobModel) GetScheduledJobRuns() ([]JobRun, error) {
 	stmt := `select id, job_config_id, status from job_runs
 		where status = 'scheduled'`
 	rows, err := jm.DB.Query(stmt)
